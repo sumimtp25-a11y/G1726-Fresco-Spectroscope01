@@ -103,6 +103,7 @@
       keys: {},
       pointerActive: false
     },
+    // Drawn prism spectroscope units & beams are rendered dynamically in Renderer
     entities: {
       anomalies: [],
       pulses: [],
@@ -122,16 +123,23 @@
   }
 
   function createAnomalies() {
-    return PUZZLE_ZONES.map((z) => ({
-      zoneId: z.id,
-      zoneName: z.name,
-      mode: z.mode,
-      label: z.label,
-      x: z.x + (Math.random() - 0.5) * (z.w * 0.35),
-      y: z.y + (Math.random() - 0.5) * (z.h * 0.25),
-      radius: 22,
-      found: false
-    }));
+    return PUZZLE_ZONES.map((z) => {
+      const targetPrism = 1 + Math.floor(Math.random() * 3); // 1, 2, or 3 (90°, 180°, 270°)
+      return {
+        zoneId: z.id,
+        zoneName: z.name,
+        mode: z.mode,
+        label: z.label,
+        x: z.x + (Math.random() - 0.5) * (z.w * 0.25),
+        y: z.y + (Math.random() - 0.5) * (z.h * 0.18),
+        unitX: z.x - z.w / 2 - 22,
+        unitY: z.y + z.h / 2 - 6,
+        prismStep: 0,           // Current player-controlled prism step (0..3 -> 0°, 90°, 180°, 270°)
+        targetPrism,            // Required prism step to focus the beam on the mosaic
+        radius: 22,
+        found: false
+      };
+    });
   }
 
   function buildDomeBackground() {
@@ -511,15 +519,20 @@
       const nearby = getNearbyAnomaly();
       if (!nearby) return;
 
+      const deg = nearby.prismStep * 90;
+      const aligned = nearby.prismStep === nearby.targetPrism;
+      const text = aligned
+        ? `[E] Solve ${nearby.zoneName} (Prism ${deg}° Aligned!)`
+        : `[R] Rotate Prism (${deg}°) • ${nearby.zoneName}`;
+
       ctx.save();
       ctx.font = "bold 12px 'Segoe UI', sans-serif";
-      const text = `[E] Inspect ${nearby.zoneName}`;
       const tw = ctx.measureText(text).width + 18;
       const px = Math.max(tw / 2 + 8, Math.min(WIDTH - tw / 2 - 8, state.player.x));
       const py = state.player.y - 68;
 
-      ctx.fillStyle = "rgba(24, 18, 12, 0.88)";
-      ctx.strokeStyle = MODES[state.mode].ring;
+      ctx.fillStyle = "rgba(24, 18, 12, 0.9)";
+      ctx.strokeStyle = aligned ? "#4ade80" : MODES[state.mode].ring;
       ctx.lineWidth = 1.5;
       ctx.fillRect(px - tw / 2, py - 14, tw, 22);
       ctx.strokeRect(px - tw / 2, py - 14, tw, 22);
@@ -529,6 +542,65 @@
       ctx.textBaseline = "middle";
       ctx.fillText(text, px, py - 3);
       ctx.restore();
+    },
+
+    drawSpectroscopeUnits(state) {
+      for (const a of state.entities.anomalies) {
+        const ux = a.unitX;
+        const uy = a.unitY;
+        const aligned = a.prismStep === a.targetPrism;
+        const beamColor = MODES[a.mode].ring;
+        const angleRad = (a.prismStep * Math.PI) / 2;
+
+        // Brass pedestal stand
+        ctx.save();
+        ctx.fillStyle = "#6e5430";
+        ctx.fillRect(ux - 8, uy, 16, 6);
+        ctx.fillStyle = "#b89146";
+        ctx.fillRect(ux - 2.5, uy - 16, 5, 16);
+
+        // Refracted light beam emitted from the prism
+        const beamLen = aligned ? Math.hypot(a.x - ux, a.y - (uy - 20)) : 52;
+        const beamAngle = aligned ? Math.atan2(a.y - (uy - 20), a.x - ux) : angleRad - Math.PI / 4;
+
+        ctx.save();
+        ctx.translate(ux, uy - 20);
+        ctx.rotate(beamAngle);
+        const grad = ctx.createLinearGradient(0, 0, beamLen, 0);
+        grad.addColorStop(0, beamColor);
+        grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+        ctx.strokeStyle = grad;
+        ctx.globalAlpha = a.found ? 0.8 : aligned ? 0.68 : 0.28;
+        ctx.lineWidth = aligned ? 6 : 3;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(beamLen, 0);
+        ctx.stroke();
+        ctx.restore();
+
+        // Rotating crystal prism triangle
+        ctx.translate(ux, uy - 20);
+        ctx.rotate(angleRad);
+        ctx.fillStyle = aligned ? "rgba(180, 255, 210, 0.72)" : "rgba(215, 235, 255, 0.58)";
+        ctx.strokeStyle = aligned ? "#4ade80" : "#e5c170";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, -11);
+        ctx.lineTo(10, 7);
+        ctx.lineTo(-10, 7);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // Alignment indicator dot below stand
+        ctx.save();
+        ctx.fillStyle = a.found ? "#4ade80" : aligned ? "#facc15" : "#7a6752";
+        ctx.beginPath();
+        ctx.arc(ux, uy + 10, 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
     },
 
     drawSolvedMarkers(anomalies) {
@@ -638,6 +710,7 @@
       this.drawLanterns(state.elapsedTime);
       this.drawDustMotes(state.entities.dustMotes);
       this.drawSolvedMarkers(state.entities.anomalies);
+      this.drawSpectroscopeUnits(state);
       this.drawPlayer(state.player, state.mode);
       this.drawSpectroscopeLens(state);
       this.drawPulses(state.entities.pulses);
@@ -714,6 +787,10 @@
     );
 
     if (hit) {
+      if (hit.prismStep !== hit.targetPrism) {
+        ui.statusMessage.textContent = `Prism misaligned on ${hit.zoneName} (${hit.prismStep * 90}°). Press R or click its brass prism unit to align!`;
+        return;
+      }
       hit.found = true;
       gameState.score += 100;
       updateHud();
@@ -729,6 +806,24 @@
     } else {
       ui.statusMessage.textContent = `No unscanned ${MODES[gameState.mode].label} clue in range.`;
     }
+  }
+
+  function rotatePrismUnit(unit) {
+    if (!unit || unit.found) return;
+    unit.prismStep = (unit.prismStep + 1) % 4;
+    const deg = unit.prismStep * 90;
+    const aligned = unit.prismStep === unit.targetPrism;
+    ui.statusMessage.textContent = aligned
+      ? `${unit.zoneName} prism aligned at ${deg}°! Switch to ${MODES[unit.mode].label} and press E / click to solve.`
+      : `Rotated ${unit.zoneName} prism to ${deg}°. Keep turning to lock onto the mosaic.`;
+    gameState.entities.pulses.push({
+      x: unit.unitX,
+      y: unit.unitY - 20,
+      radius: 8,
+      maxRadius: 34,
+      color: aligned ? "#4ade80" : "#e5c170",
+      alpha: 0.9
+    });
   }
 
   function updatePlayer(dt) {
@@ -882,7 +977,15 @@
   });
   canvas.addEventListener("click", (e) => {
     updatePointer(e.clientX, e.clientY);
-    scanAt(gameState.lens.x, gameState.lens.y);
+    // Check if user clicked directly on a prism spectroscope unit
+    const unit = gameState.entities.anomalies.find(
+      (a) => !a.found && Math.hypot(a.unitX - gameState.lens.targetX, (a.unitY - 16) - gameState.lens.targetY) <= 26
+    );
+    if (unit) {
+      rotatePrismUnit(unit);
+    } else {
+      scanAt(gameState.lens.x, gameState.lens.y);
+    }
   });
 
   canvas.addEventListener("touchmove", (e) => {
@@ -917,6 +1020,9 @@
     if (e.key === "4") setMode("xray");
     if (e.key === "e" || e.key === "E" || e.key === "Enter") {
       scanAt(gameState.player.x, gameState.player.y - 36);
+    }
+    if (e.key === "r" || e.key === "R") {
+      rotatePrismUnit(getNearbyAnomaly());
     }
   });
 
