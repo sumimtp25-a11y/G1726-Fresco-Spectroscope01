@@ -23,9 +23,11 @@
   const ui = {
     foundCount: document.getElementById("foundCount"),
     scoreValue: document.getElementById("scoreValue"),
+    levelLabel: document.getElementById("levelLabel"),
     modeLabel: document.getElementById("modeLabel"),
     tideLabel: document.getElementById("tideLabel"),
     plasterLabel: document.getElementById("plasterLabel"),
+    pressureFill: document.getElementById("pressureFill"),
     statusMessage: document.getElementById("statusMessage"),
     winBanner: document.getElementById("winBanner"),
     finalScore: document.getElementById("finalScore"),
@@ -984,6 +986,7 @@
     gameState.level = level;
     if (ui.level1Btn) ui.level1Btn.classList.toggle("active", level === 1);
     if (ui.level2Btn) ui.level2Btn.classList.toggle("active", level === 2);
+    if (ui.levelLabel) ui.levelLabel.textContent = String(level);
     if (ui.nextLevelBtn) ui.nextLevelBtn.style.display = level === 1 ? "inline-flex" : "none";
     gameState.status = "playing";
     gameState.score = 0;
@@ -1230,6 +1233,9 @@
         ui.plasterLabel.textContent = `${secs}s`;
         const ratio = gameState.plasterTimer / gameState.plasterMax;
         ui.plasterLabel.style.color = ratio > 0.5 ? "#86efac" : ratio > 0.25 ? "#facc15" : "#f87171";
+        if (ui.pressureFill) {
+          ui.pressureFill.style.width = `${Math.round((1 - ratio) * 100)}%`;
+        }
       }
       if (gameState.plasterTimer <= 0) {
         gameState.status = "lost";
