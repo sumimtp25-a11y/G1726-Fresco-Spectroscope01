@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fresco Spectroscope</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="hud">
+      <div class="brand">
+        <h1>Fresco Spectroscope</h1>
+        <p class="subtitle">Inspect the fresco across wavelengths to uncover hidden layers</p>
+      </div>
+
+      <div class="stats">
+        <div class="stat">
+          <span class="label">Found</span>
+          <span id="foundCount">0 / 0</span>
+        </div>
+        <div class="stat">
+          <span class="label">Score</span>
+          <span id="scoreValue">0</span>
+        </div>
+        <div class="stat">
+          <span class="label">Mode</span>
+          <span id="modeLabel">Visible</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="controls-bar" role="toolbar" aria-label="Spectrum modes">
+      <button class="mode-btn active" data-mode="visible" title="Key 1">
+        <span class="dot dot-visible"></span>Visible (1)
+      </button>
+      <button class="mode-btn" data-mode="uv" title="Key 2">
+        <span class="dot dot-uv"></span>UV Fluorescence (2)
+      </button>
+      <button class="mode-btn" data-mode="ir" title="Key 3">
+        <span class="dot dot-ir"></span>Infrared (3)
+      </button>
+      <button class="mode-btn" data-mode="xray" title="Key 4">
+        <span class="dot dot-xray"></span>X-Ray (4)
+      </button>
+      <button id="resetBtn" class="action-btn" type="button">New Fresco</button>
+    </div>
+
+    <main class="viewport">
+      <canvas id="gameCanvas" width="900" height="540" aria-label="Fresco Spectroscope canvas"></canvas>
+      <div id="winBanner" class="win-banner hidden">
+        <h2>Restoration Survey Complete</h2>
+        <p>You uncovered all hidden spectral layers. Final score: <strong id="finalScore">0</strong></p>
+        <button id="playAgainBtn" class="action-btn" type="button">Inspect Another Fresco</button>
+      </div>
+    </main>
+
+    <footer class="footer-bar">
+      <p id="statusMessage">Move the lens over the fresco. Switch modes (1–4) and click inside the lens to scan anomalies.</p>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
