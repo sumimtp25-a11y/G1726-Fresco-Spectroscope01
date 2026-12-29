@@ -27,6 +27,7 @@
     statusMessage: document.getElementById("statusMessage"),
     winBanner: document.getElementById("winBanner"),
     finalScore: document.getElementById("finalScore"),
+    completionStats: document.getElementById("completionStats"),
     resetBtn: document.getElementById("resetBtn"),
     playAgainBtn: document.getElementById("playAgainBtn"),
     modeButtons: Array.from(document.querySelectorAll(".mode-btn")),
@@ -86,6 +87,8 @@
     status: "playing", // "playing" | "won"
     mode: "visible",
     score: 0,
+    attempts: 0,
+    mistakes: 0,
     elapsedTime: 0,
     lastTimestamp: 0,
     lens: {
@@ -193,11 +196,20 @@
     }
   }
 
+  function evaluateLineMatches(unit) {
+    if (!unit) return { score: 0, linesMatched: [] };
+    const shiftNorm = (((unit.prismAngle - unit.targetAngle) / 360) + 1.5) % 1 - 0.5;
+    const linesMatched = unit.absorptionLines.map(() => {
+      const dist = Math.abs(shiftNorm);
+      return dist <= 0.032;
+    });
+    const dist = Math.abs(shiftNorm);
+    const score = Math.max(0, Math.round(100 - (dist / 0.5) * 100));
+    return { score, linesMatched };
+  }
+
   function angleToMatch(unit) {
-    if (!unit) return 0;
-    const rawDiff = Math.abs(unit.prismAngle - unit.targetAngle) % 360;
-    const diff = Math.min(rawDiff, 360 - rawDiff);
-    return Math.max(0, Math.round(100 - (diff / 180) * 100));
+    return evaluateLineMatches(unit).score;
   }
 
   function angleToColor(angle) {
@@ -229,7 +241,7 @@
       return;
     }
 
-    const match = angleToMatch(unit);
+    const { score: match, linesMatched } = evaluateLineMatches(unit);
     const shift = ((unit.prismAngle - unit.targetAngle) / 360) * sw;
 
     // Dark target absorption lines (Fraunhofer-style notches)
@@ -240,16 +252,23 @@
     }
 
     // Bright player-aligned dispersion lines shifted by prism angle
-    for (const pos of unit.absorptionLines) {
+    unit.absorptionLines.forEach((pos, idx) => {
       const lx = (((pos * sw + shift) % sw) + sw) % sw;
-      sCtx.fillStyle = match >= 90 ? "rgba(120, 255, 170, 0.95)" : "rgba(255, 250, 225, 0.92)";
+      const isAligned = linesMatched[idx];
+      sCtx.fillStyle = isAligned ? "rgba(74, 222, 128, 0.95)" : "rgba(255, 250, 225, 0.92)";
       sCtx.fillRect(lx - 2, 0, 4, sh);
-    }
+      if (isAligned) {
+        sCtx.fillStyle = "#4ade80";
+        sCtx.beginPath();
+        sCtx.arc(pos * sw, 7, 3.5, 0, Math.PI * 2);
+        sCtx.fill();
+      }
+    });
 
-    ui.analyzerTitle.textContent = `${unit.zoneName} — ${MODES[unit.mode].label} Signature`;
+    ui.analyzerTitle.textContent = `${unit.sigil} ${unit.element} Lock — ${unit.zoneName} (${MODES[unit.mode].label})`;
     ui.targetSwatch.style.background = angleToColor(unit.targetAngle);
     ui.currentSwatch.style.background = angleToColor(unit.prismAngle);
-    ui.matchReadout.textContent = `Match: ${match}%`;
+    ui.matchReadout.textContent = `Lines: ${linesMatched.filter(Boolean).length}/${linesMatched.length} • Match: ${match}%`;
     ui.matchReadout.style.color = match >= 90 ? "#4ade80" : "#dfb15b";
     ui.prismAngleLabel.textContent = `${unit.prismAngle}°`;
     if (document.activeElement !== ui.prismSlider) {
@@ -866,6 +885,8 @@
   function resetGame() {
     gameState.status = "playing";
     gameState.score = 0;
+    gameState.attempts = 0;
+    gameState.mistakes = 0;
     gameState.elapsedTime = 0;
     gameState.lastTimestamp = 0;
     gameState.player.x = 450;
@@ -905,7 +926,10 @@
     );
 
     if (hit) {
-      if (angleToMatch(hit) < 90) {
+      gameState.attempts += 1;
+      const { score: match, linesMatched } = evaluateLineMatches(hit);
+      if (match < 90 || !linesMatched.every(Boolean)) {
+        gameState.mistakes += 1;
         hit.errorTimer = 0.6;
         renderLocksBar();
         gameState.entities.pulses.push({
@@ -916,7 +940,7 @@
           color: "#f87171",
           alpha: 0.95
         });
-        ui.statusMessage.textContent = `Incorrect match on ${hit.element} Lock (${angleToMatch(hit)}%). Rotate prism (R / slider) to ≥ 90%.`;
+        ui.statusMessage.textContent = `Incorrect match on ${hit.element} Lock (${match}%). Align all absorption lines to unlock.`;
         return;
       }
       hit.found = true;
@@ -935,7 +959,13 @@
 
       if (gameState.entities.anomalies.every((a) => a.found)) {
         gameState.status = "won";
+        const accuracy = gameState.attempts > 0
+          ? Math.round(((gameState.attempts - gameState.mistakes) / gameState.attempts) * 100)
+          : 100;
         ui.finalScore.textContent = gameState.score;
+        if (ui.completionStats) {
+          ui.completionStats.textContent = `Accuracy: ${accuracy}% • Attempts: ${gameState.attempts}`;
+        }
         ui.winBanner.classList.remove("hidden");
       }
     } else if (gameState.mode === "visible") {
