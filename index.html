@@ -63,6 +63,8 @@
       <button class="mode-btn" data-mode="xray" title="Key 4">
         <span class="dot dot-xray"></span>X-Ray (4)
       </button>
+      <button id="level1Btn" class="mode-btn active" type="button" title="Guided Beginner Stage">Level 1</button>
+      <button id="level2Btn" class="mode-btn" type="button" title="Advanced Multi-Node Stage">Level 2</button>
       <button id="resetBtn" class="action-btn" type="button">New Fresco</button>
     </div>
 
@@ -72,7 +74,10 @@
         <h2>All Elemental Locks Unlocked!</h2>
         <p>You aligned every fresco absorption spectrum. Final score: <strong id="finalScore">0</strong></p>
         <p id="completionStats" class="completion-stats">Accuracy: 100% • Attempts: 6</p>
-        <button id="playAgainBtn" class="action-btn" type="button">Inspect Another Fresco</button>
+        <div class="win-actions">
+          <button id="nextLevelBtn" class="action-btn" type="button">Play Level 2</button>
+          <button id="playAgainBtn" class="action-btn" type="button">Replay Level</button>
+        </div>
       </div>
     </main>
 

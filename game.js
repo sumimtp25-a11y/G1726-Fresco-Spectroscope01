@@ -30,7 +30,10 @@
     completionStats: document.getElementById("completionStats"),
     resetBtn: document.getElementById("resetBtn"),
     playAgainBtn: document.getElementById("playAgainBtn"),
-    modeButtons: Array.from(document.querySelectorAll(".mode-btn")),
+    nextLevelBtn: document.getElementById("nextLevelBtn"),
+    level1Btn: document.getElementById("level1Btn"),
+    level2Btn: document.getElementById("level2Btn"),
+    modeButtons: Array.from(document.querySelectorAll(".mode-btn[data-mode]")),
     spectrumCanvas: document.getElementById("spectrumCanvas"),
     analyzerTitle: document.getElementById("analyzerTitle"),
     targetSwatch: document.getElementById("targetSwatch"),
@@ -88,6 +91,7 @@
   // =========================================================================
   const gameState = {
     status: "playing", // "playing" | "won"
+    level: 1,          // 1 = Beginner, 2 = Advanced Multi-Node
     mode: "visible",
     score: 0,
     attempts: 0,
@@ -149,7 +153,7 @@
   ];
 
   function createAnomalies() {
-    const lineSets = [
+    const lineSetsL1 = [
       [0.18, 0.42, 0.71],
       [0.24, 0.55, 0.80],
       [0.14, 0.36, 0.63],
@@ -157,8 +161,17 @@
       [0.21, 0.48, 0.68],
       [0.16, 0.58, 0.84]
     ];
+    const lineSetsL2 = [
+      [0.12, 0.28, 0.46, 0.68, 0.86],
+      [0.15, 0.31, 0.52, 0.71, 0.89],
+      [0.10, 0.24, 0.44, 0.63, 0.81],
+      [0.17, 0.35, 0.50, 0.67, 0.84],
+      [0.13, 0.29, 0.48, 0.72, 0.88],
+      [0.11, 0.27, 0.54, 0.75, 0.90]
+    ];
+    const sets = gameState.level === 2 ? lineSetsL2 : lineSetsL1;
     return PUZZLE_ZONES.map((z, idx) => {
-      const targetAngle = 60 + Math.floor(Math.random() * 52) * 5; // 60°..315° in 5° steps
+      const targetAngle = 45 + Math.floor(Math.random() * 58) * 5;
       const lock = ELEMENTAL_LOCKS[idx % ELEMENTAL_LOCKS.length];
       return {
         zoneId: z.id,
@@ -173,9 +186,9 @@
         y: z.y + (Math.random() - 0.5) * (z.h * 0.18),
         unitX: z.x - z.w / 2 - 22,
         unitY: z.y + z.h / 2 - 6,
-        prismAngle: 0,                  // Continuous player-controlled angle (0..360°)
-        targetAngle,                    // Target dispersion angle for accurate color match
-        absorptionLines: lineSets[idx % lineSets.length],
+        prismAngle: 0,
+        targetAngle,
+        absorptionLines: sets[idx % sets.length],
         radius: 22,
         found: false,
         errorTimer: 0
@@ -213,15 +226,15 @@
   }
 
   function evaluateLineMatches(unit) {
-    if (!unit) return { score: 0, linesMatched: [] };
+    if (!unit) return { score: 0, linesMatched: [], threshold: 90 };
+    const isHard = gameState.level === 2;
+    const tol = isHard ? 0.018 : 0.032;
+    const threshold = isHard ? 95 : 90;
     const shiftNorm = (((unit.prismAngle - unit.targetAngle) / 360) + 1.5) % 1 - 0.5;
-    const linesMatched = unit.absorptionLines.map(() => {
-      const dist = Math.abs(shiftNorm);
-      return dist <= 0.032;
-    });
     const dist = Math.abs(shiftNorm);
+    const linesMatched = unit.absorptionLines.map(() => dist <= tol);
     const score = Math.max(0, Math.round(100 - (dist / 0.5) * 100));
-    return { score, linesMatched };
+    return { score, linesMatched, threshold };
   }
 
   function angleToMatch(unit) {
@@ -938,7 +951,11 @@
     renderLocksBar();
   }
 
-  function resetGame() {
+  function resetGame(level = gameState.level) {
+    gameState.level = level;
+    if (ui.level1Btn) ui.level1Btn.classList.toggle("active", level === 1);
+    if (ui.level2Btn) ui.level2Btn.classList.toggle("active", level === 2);
+    if (ui.nextLevelBtn) ui.nextLevelBtn.style.display = level === 1 ? "inline-flex" : "none";
     gameState.status = "playing";
     gameState.score = 0;
     gameState.attempts = 0;
@@ -985,8 +1002,8 @@
 
     if (hit) {
       gameState.attempts += 1;
-      const { score: match, linesMatched } = evaluateLineMatches(hit);
-      if (match < 90 || !linesMatched.every(Boolean)) {
+      const { score: match, linesMatched, threshold } = evaluateLineMatches(hit);
+      if (match < threshold || !linesMatched.every(Boolean)) {
         gameState.mistakes += 1;
         hit.errorTimer = 0.6;
         renderLocksBar();
@@ -998,7 +1015,7 @@
           color: "#f87171",
           alpha: 0.95
         });
-        ui.statusMessage.textContent = `Incorrect match on ${hit.element} Lock (${match}%). Align all absorption lines to unlock.`;
+        ui.statusMessage.textContent = `Incorrect match on ${hit.element} Lock (${match}%). Level ${gameState.level} requires ≥ ${threshold}% alignment.`;
         return;
       }
       hit.found = true;
@@ -1243,8 +1260,11 @@
     btn.addEventListener("click", () => setMode(btn.dataset.mode));
   });
 
-  ui.resetBtn.addEventListener("click", resetGame);
-  ui.playAgainBtn.addEventListener("click", resetGame);
+  ui.resetBtn.addEventListener("click", () => resetGame(gameState.level));
+  ui.playAgainBtn.addEventListener("click", () => resetGame(gameState.level));
+  if (ui.nextLevelBtn) ui.nextLevelBtn.addEventListener("click", () => resetGame(2));
+  if (ui.level1Btn) ui.level1Btn.addEventListener("click", () => resetGame(1));
+  if (ui.level2Btn) ui.level2Btn.addEventListener("click", () => resetGame(2));
 
   ui.prismSlider.addEventListener("input", (e) => {
     const target = getActiveUnit();
