@@ -25,6 +25,7 @@
     scoreValue: document.getElementById("scoreValue"),
     modeLabel: document.getElementById("modeLabel"),
     tideLabel: document.getElementById("tideLabel"),
+    plasterLabel: document.getElementById("plasterLabel"),
     statusMessage: document.getElementById("statusMessage"),
     winBanner: document.getElementById("winBanner"),
     finalScore: document.getElementById("finalScore"),
@@ -100,6 +101,8 @@
     selectedZoneId: null,
     guide: { mode: false, select: false, align: false, unlock: false },
     tide: { phase: "ebb", timer: 0, cycleDuration: 8, driftAccum: 0 },
+    plasterTimer: 120,
+    plasterMax: 120,
     elapsedTime: 0,
     lastTimestamp: 0,
     lens: {
@@ -988,6 +991,8 @@
     gameState.mistakes = 0;
     gameState.selectedZoneId = null;
     resetGuide();
+    gameState.plasterMax = level === 2 ? 75 : 120;
+    gameState.plasterTimer = gameState.plasterMax;
     gameState.elapsedTime = 0;
     gameState.lastTimestamp = 0;
     gameState.player.x = 450;
@@ -1048,6 +1053,7 @@
       markGuideStep("unlock");
       hit.errorTimer = 0;
       gameState.score += 100;
+      gameState.plasterTimer = Math.min(gameState.plasterMax, gameState.plasterTimer + 8);
       updateHud();
       gameState.entities.pulses.push({
         x: hit.x,
@@ -1202,6 +1208,28 @@
       m.y += m.vy * dt;
       if (m.x > WIDTH) m.x = 0;
       if (m.y < 0) m.y = HEIGHT;
+    }
+
+    // Drying lime plaster countdown
+    if (gameState.status === "playing") {
+      gameState.plasterTimer = Math.max(0, gameState.plasterTimer - dt);
+      const secs = Math.ceil(gameState.plasterTimer);
+      if (ui.plasterLabel) {
+        ui.plasterLabel.textContent = `${secs}s`;
+        const ratio = gameState.plasterTimer / gameState.plasterMax;
+        ui.plasterLabel.style.color = ratio > 0.5 ? "#86efac" : ratio > 0.25 ? "#facc15" : "#f87171";
+      }
+      if (gameState.plasterTimer <= 0) {
+        gameState.status = "lost";
+        const heading = ui.winBanner.querySelector("h2");
+        if (heading) heading.textContent = "Lime Plaster Dried!";
+        ui.finalScore.textContent = gameState.score;
+        if (ui.completionStats) {
+          const solved = gameState.entities.anomalies.filter((a) => a.found).length;
+          ui.completionStats.textContent = `Solved ${solved} / ${gameState.entities.anomalies.length} locks before the plaster set.`;
+        }
+        ui.winBanner.classList.remove("hidden");
+      }
     }
 
     // Alternate Ebb / Flood tide currents
