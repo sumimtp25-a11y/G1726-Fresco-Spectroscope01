@@ -89,6 +89,7 @@
     score: 0,
     attempts: 0,
     mistakes: 0,
+    selectedZoneId: null,
     elapsedTime: 0,
     lastTimestamp: 0,
     lens: {
@@ -191,7 +192,17 @@
         <span>${a.element}</span>
         <span>${a.found ? "✓" : "🔒"}</span>
       `;
-      card.title = `${a.zoneName} — ${a.pattern} lock (${MODES[a.mode].label})`;
+      card.title = `${a.zoneName} — ${a.pattern} lock (${MODES[a.mode].label}). Click to select.`;
+      if (a.zoneId === gameState.selectedZoneId && !a.found) {
+        card.style.outline = `2px solid ${a.lockColor}`;
+      }
+      card.addEventListener("click", () => {
+        gameState.selectedZoneId = a.zoneId;
+        gameState.lens.targetX = a.x;
+        gameState.lens.targetY = a.y;
+        ui.statusMessage.textContent = `Selected ${a.sigil} ${a.element} Lock (${a.zoneName}). Use Q/R, [ ], or mouse wheel to rotate prism.`;
+        renderLocksBar();
+      });
       ui.locksGrid.appendChild(card);
     }
   }
@@ -851,13 +862,35 @@
       this.drawPulses(state.entities.pulses);
       this.drawReticle(state);
       this.drawInteractPrompt(state);
-      renderSpectrumAnalyzer(getNearbyAnomaly() || state.entities.anomalies.find((a) => !a.found));
+      renderSpectrumAnalyzer(getActiveUnit());
     }
   };
 
   // =========================================================================
   // 4. Simulation Update, Collisions & Interaction
   // =========================================================================
+  function getActiveUnit() {
+    if (gameState.selectedZoneId) {
+      const selected = gameState.entities.anomalies.find(
+        (a) => a.zoneId === gameState.selectedZoneId && !a.found
+      );
+      if (selected) return selected;
+    }
+    return getNearbyAnomaly() || gameState.entities.anomalies.find((a) => !a.found);
+  }
+
+  function cycleSelectedUnit() {
+    const remaining = gameState.entities.anomalies.filter((a) => !a.found);
+    if (remaining.length === 0) return;
+    const idx = remaining.findIndex((a) => a.zoneId === gameState.selectedZoneId);
+    const next = remaining[(idx + 1) % remaining.length];
+    gameState.selectedZoneId = next.zoneId;
+    gameState.lens.targetX = next.x;
+    gameState.lens.targetY = next.y;
+    renderLocksBar();
+    ui.statusMessage.textContent = `Selected ${next.sigil} ${next.element} Lock (${next.zoneName}) • Prism: ${next.prismAngle}°`;
+  }
+
   function getNearbyAnomaly() {
     const p = gameState.player;
     return gameState.entities.anomalies.find(
@@ -1187,7 +1220,7 @@
   ui.playAgainBtn.addEventListener("click", resetGame);
 
   ui.prismSlider.addEventListener("input", (e) => {
-    const target = getNearbyAnomaly() || gameState.entities.anomalies.find((a) => !a.found);
+    const target = getActiveUnit();
     if (!target) return;
     target.prismAngle = Number(e.target.value);
     const match = angleToMatch(target);
@@ -1195,6 +1228,13 @@
       ? `${target.zoneName} prism color matched (${match}%)! Switch to ${MODES[target.mode].label} and press E / click to solve.`
       : `Adjusting ${target.zoneName} prism: ${target.prismAngle}° (Color Match: ${match}%).`;
   });
+
+  canvas.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const target = getActiveUnit();
+    if (!target) return;
+    rotatePrismUnit(target, e.deltaY < 0 ? 5 : -5);
+  }, { passive: false });
 
   window.addEventListener("keydown", (e) => {
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) {
@@ -1205,11 +1245,26 @@
     if (e.key === "2") setMode("uv");
     if (e.key === "3") setMode("ir");
     if (e.key === "4") setMode("xray");
+    if (e.key === "Tab") {
+      e.preventDefault();
+      cycleSelectedUnit();
+    }
     if (e.key === "e" || e.key === "E" || e.key === "Enter") {
-      scanAt(gameState.player.x, gameState.player.y - 36);
+      const unit = getActiveUnit();
+      if (unit && gameState.selectedZoneId === unit.zoneId) {
+        scanAt(unit.x, unit.y);
+      } else {
+        scanAt(gameState.player.x, gameState.player.y - 36);
+      }
     }
     if (e.key === "r" || e.key === "R") {
-      rotatePrismUnit(getNearbyAnomaly());
+      rotatePrismUnit(getActiveUnit(), e.shiftKey ? -30 : 30);
+    }
+    if (e.key === "q" || e.key === "Q" || e.key === "[") {
+      rotatePrismUnit(getActiveUnit(), -5);
+    }
+    if (e.key === "]") {
+      rotatePrismUnit(getActiveUnit(), 5);
     }
   });
 
