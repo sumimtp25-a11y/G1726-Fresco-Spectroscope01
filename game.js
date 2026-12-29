@@ -24,6 +24,7 @@
     foundCount: document.getElementById("foundCount"),
     scoreValue: document.getElementById("scoreValue"),
     modeLabel: document.getElementById("modeLabel"),
+    tideLabel: document.getElementById("tideLabel"),
     statusMessage: document.getElementById("statusMessage"),
     winBanner: document.getElementById("winBanner"),
     finalScore: document.getElementById("finalScore"),
@@ -98,6 +99,7 @@
     mistakes: 0,
     selectedZoneId: null,
     guide: { mode: false, select: false, align: false, unlock: false },
+    tide: { phase: "ebb", timer: 0, cycleDuration: 8, driftAccum: 0 },
     elapsedTime: 0,
     lastTimestamp: 0,
     lens: {
@@ -868,6 +870,29 @@
       ctx.restore();
     },
 
+    drawTideCurrent(state) {
+      const isFlood = state.tide.phase === "flood";
+      const progress = state.tide.timer / state.tide.cycleDuration;
+      const baseHeight = isFlood ? 38 + Math.sin(progress * Math.PI) * 28 : 16;
+      const yBase = HEIGHT - baseHeight;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(0, HEIGHT);
+      for (let x = 0; x <= WIDTH; x += 24) {
+        const wave = Math.sin(x * 0.025 + state.elapsedTime * (isFlood ? 3.5 : 1.4)) * (isFlood ? 6 : 2.5);
+        ctx.lineTo(x, yBase + wave);
+      }
+      ctx.lineTo(WIDTH, HEIGHT);
+      ctx.closePath();
+      ctx.fillStyle = isFlood ? "rgba(56, 189, 248, 0.28)" : "rgba(56, 189, 248, 0.14)";
+      ctx.fill();
+      ctx.strokeStyle = isFlood ? "rgba(125, 211, 252, 0.65)" : "rgba(125, 211, 252, 0.3)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    },
+
     render(state) {
       this.clear();
       this.drawBackground();
@@ -876,6 +901,7 @@
       this.drawSolvedMarkers(state.entities.anomalies);
       this.drawSpectroscopeUnits(state);
       this.drawPlayer(state.player, state.mode);
+      this.drawTideCurrent(state);
       this.drawSpectroscopeLens(state);
       this.drawPulses(state.entities.pulses);
       this.drawReticle(state);
@@ -1176,6 +1202,33 @@
       m.y += m.vy * dt;
       if (m.x > WIDTH) m.x = 0;
       if (m.y < 0) m.y = HEIGHT;
+    }
+
+    // Alternate Ebb / Flood tide currents
+    const tide = gameState.tide;
+    tide.timer += dt;
+    if (tide.timer >= tide.cycleDuration) {
+      tide.timer = 0;
+      tide.phase = tide.phase === "ebb" ? "flood" : "ebb";
+      if (ui.tideLabel) {
+        ui.tideLabel.textContent = tide.phase === "flood" ? "Flood (Surge)" : "Ebb (Calm)";
+        ui.tideLabel.style.color = tide.phase === "flood" ? "#7dd3fc" : "#86efac";
+      }
+    }
+
+    // Flood tide gently drifts the active unlocked prism angle in Level 2 (or slightly in Level 1)
+    if (tide.phase === "flood" && gameState.status === "playing") {
+      tide.driftAccum += dt;
+      const interval = gameState.level === 2 ? 1.1 : 2.2;
+      if (tide.driftAccum >= interval) {
+        tide.driftAccum = 0;
+        const active = getActiveUnit();
+        if (active && !active.found) {
+          active.prismAngle = (active.prismAngle + 5) % 360;
+        }
+      }
+    } else {
+      tide.driftAccum = 0;
     }
 
     // Update error flash timers on elemental locks
