@@ -36,7 +36,8 @@
     currentSwatch: document.getElementById("currentSwatch"),
     matchReadout: document.getElementById("matchReadout"),
     prismSlider: document.getElementById("prismSlider"),
-    prismAngleLabel: document.getElementById("prismAngleLabel")
+    prismAngleLabel: document.getElementById("prismAngleLabel"),
+    locksGrid: document.getElementById("locksGrid")
   };
   const sCtx = ui.spectrumCanvas.getContext("2d");
 
@@ -130,6 +131,15 @@
     }));
   }
 
+  const ELEMENTAL_LOCKS = [
+    { element: "Solar",  sigil: "☉", pattern: "Radial",    color: "#facc15" },
+    { element: "Water",  sigil: "▽", pattern: "Wave",      color: "#38bdf8" },
+    { element: "Fire",   sigil: "△", pattern: "Flame",     color: "#f97316" },
+    { element: "Earth",  sigil: "◇", pattern: "Hex",       color: "#a3e635" },
+    { element: "Aether", sigil: "✦", pattern: "Star",      color: "#c084fc" },
+    { element: "Air",    sigil: "≈", pattern: "Spiral",    color: "#e2e8f0" }
+  ];
+
   function createAnomalies() {
     const lineSets = [
       [0.18, 0.42, 0.71],
@@ -141,11 +151,16 @@
     ];
     return PUZZLE_ZONES.map((z, idx) => {
       const targetAngle = 60 + Math.floor(Math.random() * 52) * 5; // 60°..315° in 5° steps
+      const lock = ELEMENTAL_LOCKS[idx % ELEMENTAL_LOCKS.length];
       return {
         zoneId: z.id,
         zoneName: z.name,
         mode: z.mode,
         label: z.label,
+        element: lock.element,
+        sigil: lock.sigil,
+        pattern: lock.pattern,
+        lockColor: lock.color,
         x: z.x + (Math.random() - 0.5) * (z.w * 0.25),
         y: z.y + (Math.random() - 0.5) * (z.h * 0.18),
         unitX: z.x - z.w / 2 - 22,
@@ -154,9 +169,28 @@
         targetAngle,                    // Target dispersion angle for accurate color match
         absorptionLines: lineSets[idx % lineSets.length],
         radius: 22,
-        found: false
+        found: false,
+        errorTimer: 0
       };
     });
+  }
+
+  function renderLocksBar() {
+    if (!ui.locksGrid) return;
+    ui.locksGrid.innerHTML = "";
+    for (const a of gameState.entities.anomalies) {
+      const card = document.createElement("div");
+      card.className = "lock-card";
+      if (a.found) card.classList.add("unlocked");
+      else if (a.errorTimer > 0) card.classList.add("error");
+      card.innerHTML = `
+        <span class="lock-sigil" style="color:${a.found ? "#4ade80" : a.lockColor}">${a.sigil}</span>
+        <span>${a.element}</span>
+        <span>${a.found ? "✓" : "🔒"}</span>
+      `;
+      card.title = `${a.zoneName} — ${a.pattern} lock (${MODES[a.mode].label})`;
+      ui.locksGrid.appendChild(card);
+    }
   }
 
   function angleToMatch(unit) {
@@ -826,6 +860,7 @@
     const found = gameState.entities.anomalies.filter((a) => a.found).length;
     ui.foundCount.textContent = `${found} / ${gameState.entities.anomalies.length}`;
     ui.scoreValue.textContent = gameState.score;
+    renderLocksBar();
   }
 
   function resetGame() {
@@ -871,13 +906,32 @@
 
     if (hit) {
       if (angleToMatch(hit) < 90) {
-        ui.statusMessage.textContent = `Color match on ${hit.zoneName} is ${angleToMatch(hit)}%. Rotate the prism (R / slider) to reach ≥ 90%.`;
+        hit.errorTimer = 0.6;
+        renderLocksBar();
+        gameState.entities.pulses.push({
+          x: hit.x,
+          y: hit.y,
+          radius: 10,
+          maxRadius: 56,
+          color: "#f87171",
+          alpha: 0.95
+        });
+        ui.statusMessage.textContent = `Incorrect match on ${hit.element} Lock (${angleToMatch(hit)}%). Rotate prism (R / slider) to ≥ 90%.`;
         return;
       }
       hit.found = true;
+      hit.errorTimer = 0;
       gameState.score += 100;
       updateHud();
-      ui.statusMessage.textContent = `Solved ${hit.zoneName} (${MODES[hit.mode].label}): ${hit.label}! +100 pts`;
+      gameState.entities.pulses.push({
+        x: hit.x,
+        y: hit.y,
+        radius: 10,
+        maxRadius: 72,
+        color: "#4ade80",
+        alpha: 1
+      });
+      ui.statusMessage.textContent = `Unlocked ${hit.element} Lock (${hit.zoneName})! ${hit.label} +100 pts`;
 
       if (gameState.entities.anomalies.every((a) => a.found)) {
         gameState.status = "won";
@@ -1016,6 +1070,16 @@
       if (m.x > WIDTH) m.x = 0;
       if (m.y < 0) m.y = HEIGHT;
     }
+
+    // Update error flash timers on elemental locks
+    let refreshLocks = false;
+    for (const a of gameState.entities.anomalies) {
+      if (a.errorTimer > 0) {
+        a.errorTimer = Math.max(0, a.errorTimer - dt);
+        if (a.errorTimer === 0) refreshLocks = true;
+      }
+    }
+    if (refreshLocks) renderLocksBar();
 
     // Animate scan pulses
     const { pulses } = gameState.entities;

@@ -207,6 +207,73 @@ body {
   display: none;
 }
 
+.locks-bar {
+  background: linear-gradient(180deg, var(--panel-elevated), var(--panel));
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+}
+
+.locks-title {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.locks-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: 1;
+}
+
+.lock-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: rgba(15, 12, 9, 0.65);
+  font-size: 0.78rem;
+  color: var(--muted);
+  transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
+}
+
+.lock-card .lock-sigil {
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+.lock-card.unlocked {
+  border-color: #4ade80;
+  background: rgba(22, 68, 38, 0.55);
+  color: #e6ffed;
+  box-shadow: 0 0 10px rgba(74, 222, 128, 0.3);
+}
+
+.lock-card.error {
+  border-color: #f87171;
+  background: rgba(88, 22, 22, 0.65);
+  color: #fee2e2;
+  box-shadow: 0 0 10px rgba(248, 113, 113, 0.35);
+  animation: lock-shake 0.32s ease;
+}
+
+@keyframes lock-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  50% { transform: translateX(4px); }
+  75% { transform: translateX(-3px); }
+}
+
 .analyzer-panel {
   background: linear-gradient(180deg, var(--panel-elevated), var(--panel));
   border: 1px solid var(--border);
