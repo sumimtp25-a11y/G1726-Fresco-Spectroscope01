@@ -55,8 +55,25 @@
       </div>
     </main>
 
+    <section class="analyzer-panel" aria-label="Spectral Dispersion Analyzer">
+      <div class="analyzer-header">
+        <span id="analyzerTitle">Select or approach a spectroscope unit</span>
+        <div class="swatches">
+          <span class="swatch-label">Target <i id="targetSwatch" class="swatch"></i></span>
+          <span class="swatch-label">Prism <i id="currentSwatch" class="swatch"></i></span>
+          <span id="matchReadout" class="match-badge">Match: 0%</span>
+        </div>
+      </div>
+      <canvas id="spectrumCanvas" width="900" height="58" aria-label="Dispersion spectrum with absorption lines"></canvas>
+      <div class="analyzer-controls">
+        <label for="prismSlider">Prism Angle: <strong id="prismAngleLabel">0°</strong></label>
+        <input id="prismSlider" type="range" min="0" max="360" step="5" value="0" />
+        <span class="analyzer-hint">Align the bright lines with the dark absorption notches (≥ 90%)</span>
+      </div>
+    </section>
+
     <footer class="footer-bar">
-      <p id="statusMessage">Move: A/D | Jump: W/Space | Climb: W/S | Mode: 1–4 | Rotate Prism: R or Click Unit | Solve Bay: E</p>
+      <p id="statusMessage">Move: A/D | Jump: W/Space | Climb: W/S | Mode: 1–4 | Rotate Prism: R / Slider | Solve Bay: E</p>
     </footer>
   </div>
 

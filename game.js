@@ -29,8 +29,16 @@
     finalScore: document.getElementById("finalScore"),
     resetBtn: document.getElementById("resetBtn"),
     playAgainBtn: document.getElementById("playAgainBtn"),
-    modeButtons: Array.from(document.querySelectorAll(".mode-btn"))
+    modeButtons: Array.from(document.querySelectorAll(".mode-btn")),
+    spectrumCanvas: document.getElementById("spectrumCanvas"),
+    analyzerTitle: document.getElementById("analyzerTitle"),
+    targetSwatch: document.getElementById("targetSwatch"),
+    currentSwatch: document.getElementById("currentSwatch"),
+    matchReadout: document.getElementById("matchReadout"),
+    prismSlider: document.getElementById("prismSlider"),
+    prismAngleLabel: document.getElementById("prismAngleLabel")
   };
+  const sCtx = ui.spectrumCanvas.getContext("2d");
 
   const MODES = {
     visible: { label: "Visible",  tint: "rgba(255, 244, 214, 0.06)", ring: "#f2dfb3" },
@@ -123,8 +131,16 @@
   }
 
   function createAnomalies() {
-    return PUZZLE_ZONES.map((z) => {
-      const targetPrism = 1 + Math.floor(Math.random() * 3); // 1, 2, or 3 (90°, 180°, 270°)
+    const lineSets = [
+      [0.18, 0.42, 0.71],
+      [0.24, 0.55, 0.80],
+      [0.14, 0.36, 0.63],
+      [0.29, 0.52, 0.76],
+      [0.21, 0.48, 0.68],
+      [0.16, 0.58, 0.84]
+    ];
+    return PUZZLE_ZONES.map((z, idx) => {
+      const targetAngle = 60 + Math.floor(Math.random() * 52) * 5; // 60°..315° in 5° steps
       return {
         zoneId: z.id,
         zoneName: z.name,
@@ -134,12 +150,77 @@
         y: z.y + (Math.random() - 0.5) * (z.h * 0.18),
         unitX: z.x - z.w / 2 - 22,
         unitY: z.y + z.h / 2 - 6,
-        prismStep: 0,           // Current player-controlled prism step (0..3 -> 0°, 90°, 180°, 270°)
-        targetPrism,            // Required prism step to focus the beam on the mosaic
+        prismAngle: 0,                  // Continuous player-controlled angle (0..360°)
+        targetAngle,                    // Target dispersion angle for accurate color match
+        absorptionLines: lineSets[idx % lineSets.length],
         radius: 22,
         found: false
       };
     });
+  }
+
+  function angleToMatch(unit) {
+    if (!unit) return 0;
+    const rawDiff = Math.abs(unit.prismAngle - unit.targetAngle) % 360;
+    const diff = Math.min(rawDiff, 360 - rawDiff);
+    return Math.max(0, Math.round(100 - (diff / 180) * 100));
+  }
+
+  function angleToColor(angle) {
+    const hue = ((angle % 360) + 360) % 360;
+    return `hsl(${hue}, 82%, 58%)`;
+  }
+
+  function renderSpectrumAnalyzer(unit) {
+    const sw = ui.spectrumCanvas.width;
+    const sh = ui.spectrumCanvas.height;
+    sCtx.clearRect(0, 0, sw, sh);
+
+    // Draw rainbow dispersion spectrum gradient
+    const grad = sCtx.createLinearGradient(0, 0, sw, 0);
+    grad.addColorStop(0.0, "#4c1d95");
+    grad.addColorStop(0.18, "#2563eb");
+    grad.addColorStop(0.36, "#06b6d4");
+    grad.addColorStop(0.52, "#22c55e");
+    grad.addColorStop(0.68, "#eab308");
+    grad.addColorStop(0.84, "#f97316");
+    grad.addColorStop(1.0, "#dc2626");
+    sCtx.fillStyle = grad;
+    sCtx.fillRect(0, 0, sw, sh);
+
+    if (!unit) {
+      ui.analyzerTitle.textContent = "Approach a plaster-mosaic spectroscope unit to inspect absorption lines";
+      ui.matchReadout.textContent = "Match: --";
+      ui.prismAngleLabel.textContent = "0°";
+      return;
+    }
+
+    const match = angleToMatch(unit);
+    const shift = ((unit.prismAngle - unit.targetAngle) / 360) * sw;
+
+    // Dark target absorption lines (Fraunhofer-style notches)
+    for (const pos of unit.absorptionLines) {
+      const lx = pos * sw;
+      sCtx.fillStyle = "rgba(10, 8, 6, 0.9)";
+      sCtx.fillRect(lx - 4, 0, 8, sh);
+    }
+
+    // Bright player-aligned dispersion lines shifted by prism angle
+    for (const pos of unit.absorptionLines) {
+      const lx = (((pos * sw + shift) % sw) + sw) % sw;
+      sCtx.fillStyle = match >= 90 ? "rgba(120, 255, 170, 0.95)" : "rgba(255, 250, 225, 0.92)";
+      sCtx.fillRect(lx - 2, 0, 4, sh);
+    }
+
+    ui.analyzerTitle.textContent = `${unit.zoneName} — ${MODES[unit.mode].label} Signature`;
+    ui.targetSwatch.style.background = angleToColor(unit.targetAngle);
+    ui.currentSwatch.style.background = angleToColor(unit.prismAngle);
+    ui.matchReadout.textContent = `Match: ${match}%`;
+    ui.matchReadout.style.color = match >= 90 ? "#4ade80" : "#dfb15b";
+    ui.prismAngleLabel.textContent = `${unit.prismAngle}°`;
+    if (document.activeElement !== ui.prismSlider) {
+      ui.prismSlider.value = unit.prismAngle;
+    }
   }
 
   function buildDomeBackground() {
@@ -519,11 +600,12 @@
       const nearby = getNearbyAnomaly();
       if (!nearby) return;
 
-      const deg = nearby.prismStep * 90;
-      const aligned = nearby.prismStep === nearby.targetPrism;
+      const deg = nearby.prismAngle;
+      const match = angleToMatch(nearby);
+      const aligned = match >= 90;
       const text = aligned
-        ? `[E] Solve ${nearby.zoneName} (Prism ${deg}° Aligned!)`
-        : `[R] Rotate Prism (${deg}°) • ${nearby.zoneName}`;
+        ? `[E] Solve ${nearby.zoneName} (${match}% Match!)`
+        : `[R / Slider] Rotate Prism (${deg}° • ${match}%)`;
 
       ctx.save();
       ctx.font = "bold 12px 'Segoe UI', sans-serif";
@@ -548,9 +630,9 @@
       for (const a of state.entities.anomalies) {
         const ux = a.unitX;
         const uy = a.unitY;
-        const aligned = a.prismStep === a.targetPrism;
-        const beamColor = MODES[a.mode].ring;
-        const angleRad = (a.prismStep * Math.PI) / 2;
+        const aligned = angleToMatch(a) >= 90;
+        const beamColor = angleToColor(a.prismAngle);
+        const angleRad = (a.prismAngle * Math.PI) / 180;
 
         // Brass pedestal stand
         ctx.save();
@@ -716,6 +798,7 @@
       this.drawPulses(state.entities.pulses);
       this.drawReticle(state);
       this.drawInteractPrompt(state);
+      renderSpectrumAnalyzer(getNearbyAnomaly() || state.entities.anomalies.find((a) => !a.found));
     }
   };
 
@@ -787,8 +870,8 @@
     );
 
     if (hit) {
-      if (hit.prismStep !== hit.targetPrism) {
-        ui.statusMessage.textContent = `Prism misaligned on ${hit.zoneName} (${hit.prismStep * 90}°). Press R or click its brass prism unit to align!`;
+      if (angleToMatch(hit) < 90) {
+        ui.statusMessage.textContent = `Color match on ${hit.zoneName} is ${angleToMatch(hit)}%. Rotate the prism (R / slider) to reach ≥ 90%.`;
         return;
       }
       hit.found = true;
@@ -808,20 +891,20 @@
     }
   }
 
-  function rotatePrismUnit(unit) {
+  function rotatePrismUnit(unit, delta = 30) {
     if (!unit || unit.found) return;
-    unit.prismStep = (unit.prismStep + 1) % 4;
-    const deg = unit.prismStep * 90;
-    const aligned = unit.prismStep === unit.targetPrism;
+    unit.prismAngle = (unit.prismAngle + delta + 360) % 360;
+    const match = angleToMatch(unit);
+    const aligned = match >= 90;
     ui.statusMessage.textContent = aligned
-      ? `${unit.zoneName} prism aligned at ${deg}°! Switch to ${MODES[unit.mode].label} and press E / click to solve.`
-      : `Rotated ${unit.zoneName} prism to ${deg}°. Keep turning to lock onto the mosaic.`;
+      ? `${unit.zoneName} dispersion matched (${match}%)! Switch to ${MODES[unit.mode].label} and press E / click to solve.`
+      : `Rotated ${unit.zoneName} prism to ${unit.prismAngle}° (Color Match: ${match}%).`;
     gameState.entities.pulses.push({
       x: unit.unitX,
       y: unit.unitY - 20,
       radius: 8,
       maxRadius: 34,
-      color: aligned ? "#4ade80" : "#e5c170",
+      color: aligned ? "#4ade80" : angleToColor(unit.prismAngle),
       alpha: 0.9
     });
   }
@@ -1008,6 +1091,16 @@
 
   ui.resetBtn.addEventListener("click", resetGame);
   ui.playAgainBtn.addEventListener("click", resetGame);
+
+  ui.prismSlider.addEventListener("input", (e) => {
+    const target = getNearbyAnomaly() || gameState.entities.anomalies.find((a) => !a.found);
+    if (!target) return;
+    target.prismAngle = Number(e.target.value);
+    const match = angleToMatch(target);
+    ui.statusMessage.textContent = match >= 90
+      ? `${target.zoneName} prism color matched (${match}%)! Switch to ${MODES[target.mode].label} and press E / click to solve.`
+      : `Adjusting ${target.zoneName} prism: ${target.prismAngle}° (Color Match: ${match}%).`;
+  });
 
   window.addEventListener("keydown", (e) => {
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) {
