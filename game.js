@@ -38,7 +38,8 @@
     matchReadout: document.getElementById("matchReadout"),
     prismSlider: document.getElementById("prismSlider"),
     prismAngleLabel: document.getElementById("prismAngleLabel"),
-    locksGrid: document.getElementById("locksGrid")
+    locksGrid: document.getElementById("locksGrid"),
+    guideSteps: Array.from(document.querySelectorAll(".guide-step"))
   };
   const sCtx = ui.spectrumCanvas.getContext("2d");
 
@@ -90,6 +91,7 @@
     attempts: 0,
     mistakes: 0,
     selectedZoneId: null,
+    guide: { mode: false, select: false, align: false, unlock: false },
     elapsedTime: 0,
     lastTimestamp: 0,
     lens: {
@@ -198,6 +200,7 @@
       }
       card.addEventListener("click", () => {
         gameState.selectedZoneId = a.zoneId;
+        markGuideStep("select");
         gameState.lens.targetX = a.x;
         gameState.lens.targetY = a.y;
         ui.statusMessage.textContent = `Selected ${a.sigil} ${a.element} Lock (${a.zoneName}). Use Q/R, [ ], or mouse wheel to rotate prism.`;
@@ -885,6 +888,7 @@
     const idx = remaining.findIndex((a) => a.zoneId === gameState.selectedZoneId);
     const next = remaining[(idx + 1) % remaining.length];
     gameState.selectedZoneId = next.zoneId;
+    markGuideStep("select");
     gameState.lens.targetX = next.x;
     gameState.lens.targetY = next.y;
     renderLocksBar();
@@ -898,9 +902,22 @@
     );
   }
 
+  function markGuideStep(step) {
+    if (!gameState.guide || gameState.guide[step]) return;
+    gameState.guide[step] = true;
+    const el = ui.guideSteps.find((s) => s.dataset.step === step);
+    if (el) el.classList.add("done");
+  }
+
+  function resetGuide() {
+    gameState.guide = { mode: false, select: false, align: false, unlock: false };
+    ui.guideSteps.forEach((s) => s.classList.remove("done"));
+  }
+
   function setMode(mode) {
     if (!MODES[mode]) return;
     gameState.mode = mode;
+    if (mode !== "visible") markGuideStep("mode");
     ui.modeLabel.textContent = MODES[mode].label;
     ui.modeButtons.forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.mode === mode);
@@ -920,6 +937,8 @@
     gameState.score = 0;
     gameState.attempts = 0;
     gameState.mistakes = 0;
+    gameState.selectedZoneId = null;
+    resetGuide();
     gameState.elapsedTime = 0;
     gameState.lastTimestamp = 0;
     gameState.player.x = 450;
@@ -977,6 +996,7 @@
         return;
       }
       hit.found = true;
+      markGuideStep("unlock");
       hit.errorTimer = 0;
       gameState.score += 100;
       updateHud();
@@ -1013,6 +1033,7 @@
     unit.prismAngle = (unit.prismAngle + delta + 360) % 360;
     const match = angleToMatch(unit);
     const aligned = match >= 90;
+    if (aligned) markGuideStep("align");
     ui.statusMessage.textContent = aligned
       ? `${unit.zoneName} dispersion matched (${match}%)! Switch to ${MODES[unit.mode].label} and press E / click to solve.`
       : `Rotated ${unit.zoneName} prism to ${unit.prismAngle}° (Color Match: ${match}%).`;
