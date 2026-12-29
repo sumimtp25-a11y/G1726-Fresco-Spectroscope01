@@ -1003,6 +1003,33 @@
     renderLocksBar();
   }
 
+  // Compact Web Audio synthesizer (zero external files)
+  const SFX = {
+    ctx: null,
+    play(freq, duration = 0.12, type = "sine", gainVal = 0.08) {
+      try {
+        if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(gainVal, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      } catch (_) {}
+    },
+    tick()    { this.play(520, 0.05, "triangle", 0.05); },
+    match()   { this.play(660, 0.12, "sine", 0.07); setTimeout(() => this.play(880, 0.16, "sine", 0.07), 70); },
+    unlock()  { this.play(523, 0.12, "sine", 0.08); setTimeout(() => this.play(659, 0.12, "sine", 0.08), 80); setTimeout(() => this.play(784, 0.22, "sine", 0.09), 160); },
+    error()   { this.play(180, 0.18, "sawtooth", 0.06); },
+    victory() { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this.play(f, 0.28, "triangle", 0.08), i * 110)); },
+    fail()    { [300, 240, 180].forEach((f, i) => setTimeout(() => this.play(f, 0.28, "sawtooth", 0.06), i * 140)); }
+  };
+
   function resetGame(level = gameState.level) {
     gameState.level = level;
     if (ui.level1Btn) ui.level1Btn.classList.toggle("active", level === 1);
@@ -1017,6 +1044,14 @@
     resetGuide();
     gameState.plasterMax = level === 2 ? 75 : 120;
     gameState.plasterTimer = gameState.plasterMax;
+    gameState.tide.phase = "ebb";
+    gameState.tide.timer = 0;
+    gameState.tide.driftAccum = 0;
+    if (ui.tideLabel) {
+      ui.tideLabel.textContent = "Ebb (Calm)";
+      ui.tideLabel.style.color = "#86efac";
+    }
+    if (ui.pressureFill) ui.pressureFill.style.width = "0%";
     gameState.elapsedTime = 0;
     gameState.lastTimestamp = 0;
     gameState.player.x = 450;
@@ -1061,6 +1096,7 @@
       if (match < threshold || !linesMatched.every(Boolean)) {
         gameState.mistakes += 1;
         hit.errorTimer = 0.6;
+        SFX.error();
         renderLocksBar();
         gameState.entities.pulses.push({
           x: hit.x,
@@ -1076,6 +1112,7 @@
       hit.found = true;
       markGuideStep("unlock");
       hit.errorTimer = 0;
+      SFX.unlock();
       gameState.score += 100;
       gameState.plasterTimer = Math.min(gameState.plasterMax, gameState.plasterTimer + 8);
       // Fair reward: unlocking a lock calms a Flood Tide surge back to Ebb
@@ -1100,6 +1137,7 @@
 
       if (gameState.entities.anomalies.every((a) => a.found)) {
         gameState.status = "won";
+        SFX.victory();
         const heading = ui.winBanner.querySelector("h2");
         if (heading) heading.textContent = "All Elemental Locks Unlocked!";
         const accuracy = gameState.attempts > 0
@@ -1123,7 +1161,12 @@
     unit.prismAngle = (unit.prismAngle + delta + 360) % 360;
     const match = angleToMatch(unit);
     const aligned = match >= 90;
-    if (aligned) markGuideStep("align");
+    if (aligned) {
+      markGuideStep("align");
+      SFX.match();
+    } else {
+      SFX.tick();
+    }
     ui.statusMessage.textContent = aligned
       ? `${unit.zoneName} dispersion matched (${match}%)! Switch to ${MODES[unit.mode].label} and press E / click to solve.`
       : `Rotated ${unit.zoneName} prism to ${unit.prismAngle}° (Color Match: ${match}%).`;
@@ -1260,6 +1303,7 @@
       }
       if (gameState.plasterTimer <= 0) {
         gameState.status = "lost";
+        SFX.fail();
         const heading = ui.winBanner.querySelector("h2");
         if (heading) heading.textContent = "Lime Plaster Dried!";
         ui.finalScore.textContent = gameState.score;
