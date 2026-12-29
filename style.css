@@ -121,6 +121,38 @@ body {
   background: rgba(20, 62, 34, 0.45);
 }
 
+.guide-objective {
+  font-size: 0.8rem;
+  color: var(--text);
+}
+
+.progress-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.progress-track {
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(12, 10, 8, 0.75);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), #4ade80);
+  transition: width 0.25s ease;
+}
+
+.progress-label {
+  font-size: 0.76rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
 .guide-steps {
   display: flex;
   flex-wrap: wrap;

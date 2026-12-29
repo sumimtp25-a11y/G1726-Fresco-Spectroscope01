@@ -39,7 +39,9 @@
     prismSlider: document.getElementById("prismSlider"),
     prismAngleLabel: document.getElementById("prismAngleLabel"),
     locksGrid: document.getElementById("locksGrid"),
-    guideSteps: Array.from(document.querySelectorAll(".guide-step"))
+    guideSteps: Array.from(document.querySelectorAll(".guide-step")),
+    progressFill: document.getElementById("progressFill"),
+    progressLabel: document.getElementById("progressLabel")
   };
   const sCtx = ui.spectrumCanvas.getContext("2d");
 
@@ -926,9 +928,13 @@
   }
 
   function updateHud() {
+    const total = gameState.entities.anomalies.length;
     const found = gameState.entities.anomalies.filter((a) => a.found).length;
-    ui.foundCount.textContent = `${found} / ${gameState.entities.anomalies.length}`;
+    const pct = total > 0 ? Math.round((found / total) * 100) : 0;
+    ui.foundCount.textContent = `${found} / ${total}`;
     ui.scoreValue.textContent = gameState.score;
+    if (ui.progressFill) ui.progressFill.style.width = `${pct}%`;
+    if (ui.progressLabel) ui.progressLabel.textContent = `${pct}% Complete (${found} / ${total} locks)`;
     renderLocksBar();
   }
 
