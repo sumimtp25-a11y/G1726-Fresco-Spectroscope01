@@ -918,6 +918,24 @@
   // =========================================================================
   // 4. Simulation Update, Collisions & Interaction
   // =========================================================================
+  // =========================================================================
+  // 4. Collision Helpers, Simulation Update & Interaction
+  // =========================================================================
+  function getPlayerBounds(p = gameState.player) {
+    return {
+      left: p.x - p.w / 2,
+      right: p.x + p.w / 2,
+      top: p.y - p.h,
+      bottom: p.y,
+      centerX: p.x,
+      centerY: p.y - p.h / 2
+    };
+  }
+
+  function pointInCircle(px, py, cx, cy, r) {
+    return Math.hypot(px - cx, py - cy) <= r;
+  }
+
   function getActiveUnit() {
     if (gameState.selectedZoneId) {
       const selected = gameState.entities.anomalies.find(
@@ -942,9 +960,12 @@
   }
 
   function getNearbyAnomaly() {
-    const p = gameState.player;
+    const bounds = getPlayerBounds();
     return gameState.entities.anomalies.find(
-      (a) => !a.found && Math.hypot(a.x - p.x, a.y - (p.y - 24)) <= 92
+      (a) =>
+        !a.found &&
+        (pointInCircle(bounds.centerX, bounds.centerY, a.x, a.y, 92) ||
+         pointInCircle(bounds.centerX, bounds.centerY, a.unitX, a.unitY - 16, 68))
     );
   }
 
@@ -1330,12 +1351,15 @@
   });
   canvas.addEventListener("click", (e) => {
     updatePointer(e.clientX, e.clientY);
-    // Check if user clicked directly on a prism spectroscope unit
+    // Exact circle hit-test on brass prism spectroscope units
     const unit = gameState.entities.anomalies.find(
-      (a) => !a.found && Math.hypot(a.unitX - gameState.lens.targetX, (a.unitY - 16) - gameState.lens.targetY) <= 26
+      (a) => !a.found && pointInCircle(gameState.lens.targetX, gameState.lens.targetY, a.unitX, a.unitY - 16, 26)
     );
     if (unit) {
+      gameState.selectedZoneId = unit.zoneId;
+      markGuideStep("select");
       rotatePrismUnit(unit);
+      renderLocksBar();
     } else {
       scanAt(gameState.lens.x, gameState.lens.y);
     }
