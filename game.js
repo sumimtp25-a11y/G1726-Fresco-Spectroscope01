@@ -1054,6 +1054,15 @@
       hit.errorTimer = 0;
       gameState.score += 100;
       gameState.plasterTimer = Math.min(gameState.plasterMax, gameState.plasterTimer + 8);
+      // Fair reward: unlocking a lock calms a Flood Tide surge back to Ebb
+      if (gameState.tide.phase === "flood") {
+        gameState.tide.phase = "ebb";
+        gameState.tide.timer = 0;
+        if (ui.tideLabel) {
+          ui.tideLabel.textContent = "Ebb (Calm)";
+          ui.tideLabel.style.color = "#86efac";
+        }
+      }
       updateHud();
       gameState.entities.pulses.push({
         x: hit.x,
@@ -1067,6 +1076,8 @@
 
       if (gameState.entities.anomalies.every((a) => a.found)) {
         gameState.status = "won";
+        const heading = ui.winBanner.querySelector("h2");
+        if (heading) heading.textContent = "All Elemental Locks Unlocked!";
         const accuracy = gameState.attempts > 0
           ? Math.round(((gameState.attempts - gameState.mistakes) / gameState.attempts) * 100)
           : 100;
@@ -1210,9 +1221,10 @@
       if (m.y < 0) m.y = HEIGHT;
     }
 
-    // Drying lime plaster countdown
+    // Drying lime plaster countdown (Ebb = normal 1.0x, Flood = humid 0.85x drying vs. prism drift tradeoff)
     if (gameState.status === "playing") {
-      gameState.plasterTimer = Math.max(0, gameState.plasterTimer - dt);
+      const dryRate = gameState.tide.phase === "flood" ? 0.85 : 1.0;
+      gameState.plasterTimer = Math.max(0, gameState.plasterTimer - dt * dryRate);
       const secs = Math.ceil(gameState.plasterTimer);
       if (ui.plasterLabel) {
         ui.plasterLabel.textContent = `${secs}s`;
