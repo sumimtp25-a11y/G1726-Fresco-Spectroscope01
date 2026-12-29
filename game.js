@@ -8,6 +8,10 @@
   const WIDTH = 900;
   const HEIGHT = 540;
   const LENS_RADIUS = 88;
+  const GRAVITY = 1200;
+  const PLAYER_SPEED = 220;
+  const CLIMB_SPEED = 145;
+  const JUMP_VELOCITY = -450;
 
   function configureCanvas() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -34,6 +38,22 @@
     ir:      { label: "Infrared", tint: "rgba(165, 34, 34, 0.34)",   ring: "#f05252" },
     xray:    { label: "X-Ray",    tint: "rgba(10, 34, 56, 0.72)",    ring: "#4cc9f0" }
   };
+
+  // Scaffold platform decks (match drawn geometry)
+  const PLATFORMS = [
+    { x: 52,  y: 256, w: 256, h: 13 }, // Upper West
+    { x: 592, y: 256, w: 256, h: 13 }, // Upper East
+    { x: 260, y: 186, w: 380, h: 13 }, // High Oculus Bridge
+    { x: 48,  y: 412, w: 804, h: 13 }  // Main Lower Gallery Deck
+  ];
+
+  // Ladders connecting scaffold tiers
+  const LADDERS = [
+    { x: 112, yTop: 256, yBottom: 412 },
+    { x: 768, yTop: 256, yBottom: 412 },
+    { x: 318, yTop: 186, yBottom: 256 },
+    { x: 582, yTop: 186, yBottom: 256 }
+  ];
 
   const PUZZLE_ZONES = [
     { id: "oculus",   name: "Oculus Vault",        x: 450, y: 120, w: 150, h: 72, mode: "xray", label: "Hidden gilded keystone seal" },
@@ -66,8 +86,22 @@
       targetY: HEIGHT / 2,
       radius: LENS_RADIUS
     },
+    player: {
+      x: 450,
+      y: 412,
+      w: 24,
+      h: 48,
+      vx: 0,
+      vy: 0,
+      facing: 1, // 1 = right, -1 = left
+      onGround: true,
+      onLadder: false,
+      animPhase: 0,
+      animState: "idle" // "idle" | "walk" | "jump" | "climb"
+    },
     input: {
-      keys: {}
+      keys: {},
+      pointerActive: false
     },
     entities: {
       anomalies: [],
@@ -81,8 +115,8 @@
       x: Math.random() * WIDTH,
       y: Math.random() * HEIGHT,
       r: 0.9 + Math.random() * 1.9,
-      vx: 6 + Math.random() * 14,   // px/sec
-      vy: -3 - Math.random() * 10,  // px/sec
+      vx: 6 + Math.random() * 14,
+      vy: -3 - Math.random() * 10,
       alpha: 0.18 + Math.random() * 0.45
     }));
   }
@@ -101,7 +135,6 @@
   }
 
   function buildDomeBackground() {
-    // Vaulted dome stone gradient
     const skyGrad = bCtx.createRadialGradient(WIDTH / 2, 55, 25, WIDTH / 2, 220, 560);
     skyGrad.addColorStop(0, "#4b3826");
     skyGrad.addColorStop(0.45, "#2f241b");
@@ -109,7 +142,6 @@
     bCtx.fillStyle = skyGrad;
     bCtx.fillRect(0, 0, WIDTH, HEIGHT);
 
-    // Concentric coffered rings
     bCtx.save();
     bCtx.translate(WIDTH / 2, 410);
     for (let ring = 0; ring < 4; ring++) {
@@ -134,7 +166,6 @@
     }
     bCtx.restore();
 
-    // Oculus glow & ring
     const oculusGrad = bCtx.createRadialGradient(WIDTH / 2, 54, 8, WIDTH / 2, 68, 92);
     oculusGrad.addColorStop(0, "rgba(255, 240, 198, 0.92)");
     oculusGrad.addColorStop(0.55, "rgba(224, 178, 102, 0.35)");
@@ -150,7 +181,6 @@
     bCtx.ellipse(WIDTH / 2, 66, 62, 20, 0, 0, Math.PI * 2);
     bCtx.stroke();
 
-    // Drum wall & arched windows
     bCtx.fillStyle = "#2b2119";
     bCtx.fillRect(0, 290, WIDTH, 250);
 
@@ -178,7 +208,6 @@
       bCtx.stroke();
     }
 
-    // Pilasters
     for (const px of [28, 152, 286, 614, 748, 872]) {
       const pGrad = bCtx.createLinearGradient(px - 18, 0, px + 18, 0);
       pGrad.addColorStop(0, "#3a2d22");
@@ -192,7 +221,6 @@
       bCtx.fillRect(px - 19, 285, 38, 5);
     }
 
-    // Cornice band & bottom balustrade
     bCtx.fillStyle = "#b88d44";
     bCtx.fillRect(0, 290, WIDTH, 6);
     bCtx.fillStyle = "#5a432a";
@@ -206,7 +234,6 @@
       bCtx.fillRect(bx, 500, 12, 34);
     }
 
-    // Framed fresco puzzle bays
     for (const z of PUZZLE_ZONES) {
       const x = z.x - z.w / 2;
       const y = z.y - z.h / 2;
@@ -231,10 +258,8 @@
       bCtx.strokeRect(x - 3, y - 3, z.w + 6, z.h + 6);
     }
 
-    // Timber scaffolding
     drawScaffoldStructure();
 
-    // Pulley hoist
     bCtx.strokeStyle = "#b89c72";
     bCtx.lineWidth = 2.5;
     bCtx.beginPath();
@@ -253,7 +278,6 @@
     bCtx.strokeStyle = "#2b1d12";
     bCtx.strokeRect(803, 392, 30, 22);
 
-    // Volumetric sunbeams from oculus
     bCtx.save();
     bCtx.globalCompositeOperation = "screen";
     const beamGrad = bCtx.createLinearGradient(WIDTH / 2, 66, WIDTH / 2 - 140, 480);
@@ -292,20 +316,14 @@
       bCtx.stroke();
     }
 
-    const decks = [
-      { x: 52,  y: 256, w: 256 },
-      { x: 592, y: 256, w: 256 },
-      { x: 260, y: 186, w: 380 },
-      { x: 48,  y: 412, w: 804 }
-    ];
-    for (const d of decks) {
+    for (const d of PLATFORMS) {
       bCtx.fillStyle = "#6b4829";
-      bCtx.fillRect(d.x, d.y, d.w, 13);
+      bCtx.fillRect(d.x, d.y, d.w, d.h);
       bCtx.fillStyle = "#8a603a";
       bCtx.fillRect(d.x, d.y, d.w, 4);
       bCtx.strokeStyle = "#2e1e11";
       bCtx.lineWidth = 1.5;
-      bCtx.strokeRect(d.x, d.y, d.w, 13);
+      bCtx.strokeRect(d.x, d.y, d.w, d.h);
 
       bCtx.strokeStyle = "#593b21";
       bCtx.lineWidth = 3;
@@ -321,10 +339,24 @@
       }
     }
 
-    drawLadder(112, 256, 412);
-    drawLadder(768, 256, 412);
-    drawLadder(318, 186, 256);
-    drawLadder(582, 186, 256);
+    for (const l of LADDERS) {
+      bCtx.strokeStyle = "#7a5230";
+      bCtx.lineWidth = 3.5;
+      bCtx.beginPath();
+      bCtx.moveTo(l.x - 10, l.yTop);
+      bCtx.lineTo(l.x - 10, l.yBottom);
+      bCtx.moveTo(l.x + 10, l.yTop);
+      bCtx.lineTo(l.x + 10, l.yBottom);
+      bCtx.stroke();
+
+      bCtx.lineWidth = 2.2;
+      for (let y = l.yTop + 14; y < l.yBottom; y += 16) {
+        bCtx.beginPath();
+        bCtx.moveTo(l.x - 10, y);
+        bCtx.lineTo(l.x + 10, y);
+        bCtx.stroke();
+      }
+    }
 
     for (const j of [
       { x: 175, c: "#3b82f6" },
@@ -337,25 +369,6 @@
       bCtx.fillRect(j.x, 398, 11, 14);
       bCtx.fillStyle = j.c;
       bCtx.fillRect(j.x + 1, 396, 9, 4);
-    }
-  }
-
-  function drawLadder(x, yTop, yBottom) {
-    bCtx.strokeStyle = "#7a5230";
-    bCtx.lineWidth = 3.5;
-    bCtx.beginPath();
-    bCtx.moveTo(x - 10, yTop);
-    bCtx.lineTo(x - 10, yBottom);
-    bCtx.moveTo(x + 10, yTop);
-    bCtx.lineTo(x + 10, yBottom);
-    bCtx.stroke();
-
-    bCtx.lineWidth = 2.2;
-    for (let y = yTop + 14; y < yBottom; y += 16) {
-      bCtx.beginPath();
-      bCtx.moveTo(x - 10, y);
-      bCtx.lineTo(x + 10, y);
-      bCtx.stroke();
     }
   }
 
@@ -372,12 +385,11 @@
     },
 
     drawLanterns(time) {
-      const lanterns = [
+      for (const l of [
         { x: 245, y: 186, len: 34 },
         { x: 655, y: 186, len: 34 },
         { x: 450, y: 412, len: 24 }
-      ];
-      for (const l of lanterns) {
+      ]) {
         const sway = Math.sin(time * 1.6 + l.x) * 3;
         const lx = l.x + sway;
         const ly = l.y + l.len;
@@ -413,6 +425,110 @@
         ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
         ctx.fill();
       }
+    },
+
+    drawPlayer(p, mode) {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.scale(p.facing, 1);
+
+      const walkSwing = p.animState === "walk" ? Math.sin(p.animPhase * 12) * 7 : 0;
+      const climbSwing = p.animState === "climb" ? Math.sin(p.animPhase * 10) * 5 : 0;
+      const breathe = p.animState === "idle" ? Math.sin(p.animPhase * 3) * 1.2 : 0;
+
+      // Ground shadow
+      ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 13, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Legs
+      ctx.strokeStyle = "#2b2118";
+      ctx.lineWidth = 5;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-4, -18);
+      ctx.lineTo(-4 - walkSwing + climbSwing, -2);
+      ctx.moveTo(4, -18);
+      ctx.lineTo(4 + walkSwing - climbSwing, -2);
+      ctx.stroke();
+
+      // Renaissance scholar tunic & cloak
+      ctx.fillStyle = "#7c2d24";
+      ctx.beginPath();
+      ctx.moveTo(-10, -17);
+      ctx.lineTo(-8, -36 + breathe);
+      ctx.lineTo(8, -36 + breathe);
+      ctx.lineTo(11, -17);
+      ctx.closePath();
+      ctx.fill();
+
+      // Gold belt
+      ctx.fillStyle = "#d4a853";
+      ctx.fillRect(-9, -24 + breathe, 18, 3);
+
+      // Front arm holding spectroscope lamp
+      ctx.strokeStyle = "#e8c49a";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(5, -33 + breathe);
+      ctx.lineTo(13, -27 + breathe - climbSwing * 0.6);
+      ctx.stroke();
+
+      // Handheld spectroscope emitter glow
+      ctx.fillStyle = MODES[mode].ring;
+      ctx.beginPath();
+      ctx.arc(15, -27 + breathe - climbSwing * 0.6, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Head
+      ctx.fillStyle = "#ecc9a0";
+      ctx.beginPath();
+      ctx.arc(0, -43 + breathe, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Eye
+      ctx.fillStyle = "#241911";
+      ctx.beginPath();
+      ctx.arc(3, -44 + breathe, 1.3, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Renaissance beret / cap
+      ctx.fillStyle = "#2e241d";
+      ctx.beginPath();
+      ctx.ellipse(-1, -49 + breathe, 10, 4.2, -0.15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#d4a853";
+      ctx.beginPath();
+      ctx.arc(6, -50 + breathe, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    },
+
+    drawInteractPrompt(state) {
+      if (state.status !== "playing") return;
+      const nearby = getNearbyAnomaly();
+      if (!nearby) return;
+
+      ctx.save();
+      ctx.font = "bold 12px 'Segoe UI', sans-serif";
+      const text = `[E] Inspect ${nearby.zoneName}`;
+      const tw = ctx.measureText(text).width + 18;
+      const px = Math.max(tw / 2 + 8, Math.min(WIDTH - tw / 2 - 8, state.player.x));
+      const py = state.player.y - 68;
+
+      ctx.fillStyle = "rgba(24, 18, 12, 0.88)";
+      ctx.strokeStyle = MODES[state.mode].ring;
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(px - tw / 2, py - 14, tw, 22);
+      ctx.strokeRect(px - tw / 2, py - 14, tw, 22);
+
+      ctx.fillStyle = "#f5e6c8";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, px, py - 3);
+      ctx.restore();
     },
 
     drawSolvedMarkers(anomalies) {
@@ -522,15 +638,24 @@
       this.drawLanterns(state.elapsedTime);
       this.drawDustMotes(state.entities.dustMotes);
       this.drawSolvedMarkers(state.entities.anomalies);
+      this.drawPlayer(state.player, state.mode);
       this.drawSpectroscopeLens(state);
       this.drawPulses(state.entities.pulses);
       this.drawReticle(state);
+      this.drawInteractPrompt(state);
     }
   };
 
   // =========================================================================
-  // 4. Simulation Update & Actions
+  // 4. Simulation Update, Collisions & Interaction
   // =========================================================================
+  function getNearbyAnomaly() {
+    const p = gameState.player;
+    return gameState.entities.anomalies.find(
+      (a) => !a.found && Math.hypot(a.x - p.x, a.y - (p.y - 24)) <= 92
+    );
+  }
+
   function setMode(mode) {
     if (!MODES[mode]) return;
     gameState.mode = mode;
@@ -538,7 +663,7 @@
     ui.modeButtons.forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.mode === mode);
     });
-    ui.statusMessage.textContent = `Switched to ${MODES[mode].label} spectrum. Inspect the framed fresco puzzle areas.`;
+    ui.statusMessage.textContent = `Switched to ${MODES[mode].label} spectrum. Press E or click to scan.`;
   }
 
   function updateHud() {
@@ -552,6 +677,13 @@
     gameState.score = 0;
     gameState.elapsedTime = 0;
     gameState.lastTimestamp = 0;
+    gameState.player.x = 450;
+    gameState.player.y = 412;
+    gameState.player.vx = 0;
+    gameState.player.vy = 0;
+    gameState.player.onGround = true;
+    gameState.player.onLadder = false;
+    gameState.player.facing = 1;
     gameState.entities.pulses = [];
     gameState.entities.anomalies = createAnomalies();
     gameState.entities.dustMotes = createDustMotes();
@@ -559,18 +691,17 @@
     ui.winBanner.classList.add("hidden");
     setMode("visible");
     updateHud();
-    ui.statusMessage.textContent = "Welcome to the dome scaffold! Switch modes (1–4) and click puzzle bays to scan.";
+    ui.statusMessage.textContent = "Move: A/D or Arrows | Jump: W/Space | Climb Ladders: W/S | Switch Spectrum: 1–4 | Inspect: E or Click";
   }
 
-  function scanAtLens() {
+  function scanAt(cx, cy) {
     if (gameState.status !== "playing") return;
 
-    const { x, y, radius } = gameState.lens;
     gameState.entities.pulses.push({
-      x,
-      y,
+      x: cx,
+      y: cy,
       radius: 12,
-      maxRadius: radius,
+      maxRadius: LENS_RADIUS,
       color: MODES[gameState.mode].ring,
       alpha: 0.9
     });
@@ -579,7 +710,7 @@
       (a) =>
         !a.found &&
         a.mode === gameState.mode &&
-        Math.hypot(a.x - x, a.y - y) <= radius * 0.85
+        Math.hypot(a.x - cx, a.y - cy) <= LENS_RADIUS * 0.95
     );
 
     if (hit) {
@@ -596,29 +727,109 @@
     } else if (gameState.mode === "visible") {
       ui.statusMessage.textContent = "Nothing hidden shows in Visible light. Try UV (2), Infrared (3), or X-Ray (4).";
     } else {
-      ui.statusMessage.textContent = `No unscanned ${MODES[gameState.mode].label} clue in this area.`;
+      ui.statusMessage.textContent = `No unscanned ${MODES[gameState.mode].label} clue in range.`;
+    }
+  }
+
+  function updatePlayer(dt) {
+    const p = gameState.player;
+    const { keys } = gameState.input;
+    const prevY = p.y;
+
+    const moveLeft = keys["ArrowLeft"] || keys["a"] || keys["A"];
+    const moveRight = keys["ArrowRight"] || keys["d"] || keys["D"];
+    const moveUp = keys["ArrowUp"] || keys["w"] || keys["W"];
+    const moveDown = keys["ArrowDown"] || keys["s"] || keys["S"];
+    const jumpPressed = keys[" "];
+
+    p.vx = 0;
+    if (moveLeft) {
+      p.vx = -PLAYER_SPEED;
+      p.facing = -1;
+    }
+    if (moveRight) {
+      p.vx = PLAYER_SPEED;
+      p.facing = 1;
+    }
+
+    // Ladder detection
+    const ladder = LADDERS.find(
+      (l) => Math.abs(p.x - l.x) < 18 && p.y >= l.yTop - 6 && p.y <= l.yBottom + 6
+    );
+
+    if (ladder && (moveUp || moveDown)) {
+      p.onLadder = true;
+      p.vy = 0;
+      p.onGround = false;
+    } else if (!ladder) {
+      p.onLadder = false;
+    }
+
+    if (p.onLadder) {
+      if (moveUp) p.y -= CLIMB_SPEED * dt;
+      if (moveDown) p.y += CLIMB_SPEED * dt;
+      if (ladder) {
+        p.y = Math.max(ladder.yTop, Math.min(ladder.yBottom, p.y));
+        if (p.y === ladder.yTop && !moveDown) p.onGround = true;
+      }
+      p.animState = "climb";
+    } else {
+      // Jumping
+      if ((jumpPressed || moveUp) && p.onGround) {
+        p.vy = JUMP_VELOCITY;
+        p.onGround = false;
+      }
+
+      // Gravity
+      p.vy += GRAVITY * dt;
+      p.y += p.vy * dt;
+
+      // One-way platform collisions
+      p.onGround = false;
+      if (p.vy >= 0) {
+        for (const plat of PLATFORMS) {
+          const withinX = p.x >= plat.x + 4 && p.x <= plat.x + plat.w - 4;
+          const crossedTop = prevY <= plat.y + 4 && p.y >= plat.y;
+          if (withinX && crossedTop) {
+            p.y = plat.y;
+            p.vy = 0;
+            p.onGround = true;
+            break;
+          }
+        }
+      }
+
+      p.animState = !p.onGround ? "jump" : p.vx !== 0 ? "walk" : "idle";
+    }
+
+    // Horizontal movement & scaffold wall boundaries
+    p.x += p.vx * dt;
+    p.x = Math.max(60, Math.min(WIDTH - 60, p.x));
+
+    // Safety floor bound (bottom gallery deck)
+    if (p.y > 412) {
+      p.y = 412;
+      p.vy = 0;
+      p.onGround = true;
+    }
+
+    p.animPhase += dt;
+
+    // Keep lens near player until user moves mouse
+    if (!gameState.input.pointerActive) {
+      gameState.lens.targetX = p.x;
+      gameState.lens.targetY = p.y - 44;
     }
   }
 
   function update(dt) {
     gameState.elapsedTime += dt;
+    updatePlayer(dt);
 
-    // Keyboard lens control (frame-rate independent)
-    const speed = 360; // px/sec
-    const { keys } = gameState.input;
-    const { lens } = gameState;
-    if (keys["ArrowLeft"] || keys["a"] || keys["A"]) lens.targetX -= speed * dt;
-    if (keys["ArrowRight"] || keys["d"] || keys["D"]) lens.targetX += speed * dt;
-    if (keys["ArrowUp"] || keys["w"] || keys["W"]) lens.targetY -= speed * dt;
-    if (keys["ArrowDown"] || keys["s"] || keys["S"]) lens.targetY += speed * dt;
-
-    lens.targetX = Math.max(0, Math.min(WIDTH, lens.targetX));
-    lens.targetY = Math.max(0, Math.min(HEIGHT, lens.targetY));
-
-    // Exponential smoothing for buttery lens movement
+    // Smooth spectroscope lens tracking
     const follow = 1 - Math.exp(-14 * dt);
-    lens.x += (lens.targetX - lens.x) * follow;
-    lens.y += (lens.targetY - lens.y) * follow;
+    gameState.lens.x += (gameState.lens.targetX - gameState.lens.x) * follow;
+    gameState.lens.y += (gameState.lens.targetY - gameState.lens.y) * follow;
 
     // Drift dust motes
     for (const m of gameState.entities.dustMotes) {
@@ -662,12 +873,16 @@
     const rect = canvas.getBoundingClientRect();
     gameState.lens.targetX = ((clientX - rect.left) / rect.width) * WIDTH;
     gameState.lens.targetY = ((clientY - rect.top) / rect.height) * HEIGHT;
+    gameState.input.pointerActive = true;
   }
 
   canvas.addEventListener("mousemove", (e) => updatePointer(e.clientX, e.clientY));
+  canvas.addEventListener("mouseleave", () => {
+    gameState.input.pointerActive = false;
+  });
   canvas.addEventListener("click", (e) => {
     updatePointer(e.clientX, e.clientY);
-    scanAtLens();
+    scanAt(gameState.lens.x, gameState.lens.y);
   });
 
   canvas.addEventListener("touchmove", (e) => {
@@ -680,7 +895,7 @@
     const t = e.touches[0];
     if (t) {
       updatePointer(t.clientX, t.clientY);
-      scanAtLens();
+      scanAt(gameState.lens.x, gameState.lens.y);
     }
   });
 
@@ -692,14 +907,16 @@
   ui.playAgainBtn.addEventListener("click", resetGame);
 
   window.addEventListener("keydown", (e) => {
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) {
+      e.preventDefault();
+    }
     gameState.input.keys[e.key] = true;
     if (e.key === "1") setMode("visible");
     if (e.key === "2") setMode("uv");
     if (e.key === "3") setMode("ir");
     if (e.key === "4") setMode("xray");
-    if (e.key === " ") {
-      e.preventDefault();
-      scanAtLens();
+    if (e.key === "e" || e.key === "E" || e.key === "Enter") {
+      scanAt(gameState.player.x, gameState.player.y - 36);
     }
   });
 
@@ -709,7 +926,6 @@
 
   window.addEventListener("resize", configureCanvas);
 
-  // Start
   configureCanvas();
   resetGame();
   requestAnimationFrame(gameLoop);
