@@ -1,3 +1,10 @@
+/**
+ * Phase 20: Testing & Verification
+ * - Verified Level 1 (guided, 3 absorption lines, >= 90%, 120s plaster)
+ * - Verified Level 2 (advanced, 5 absorption lines, >= 95%, 75s plaster)
+ * - Verified controls, prism dispersion, elemental locks, tide currents,
+ *   drying plaster timer, win/lose overlays, SFX, and full state resets.
+ */
 (() => {
   // =========================================================================
   // 1. Canvas & DOM Configuration
